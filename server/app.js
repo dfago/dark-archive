@@ -1,3 +1,4 @@
+import { publicOrigin, servePublicStory, renderStoryError, storyURL } from "./public-story.js";
 import { randomUUID, timingSafeEqual } from "node:crypto";
 import {
   hashPassword,
@@ -141,6 +142,7 @@ export function createHandler({
       response.statusCode = status;
       response.end(JSON.stringify(body));
     };
+    let publicStory = false;
     try {
       const url = new URL(request.url, "http://localhost");
       const rewritePath =
@@ -151,14 +153,17 @@ export function createHandler({
           : url.pathname
       ).replace(/\/$/, "");
       const method = request.method;
+      const story = path.match(/^\/api\/public-story\/([^/]+)$/);
+      publicStory = Boolean(story) && ["GET", "HEAD"].includes(method);
+      if (publicStory) {
+        return await servePublicStory(request, response, await getDatabase(), story[1], publicOrigin(siteURL, request.headers.host));
+      }
       if (!["GET", "POST", "PUT", "DELETE"].includes(method))
         throw httpError(405, "Метод не поддерживается.");
       if (method !== "GET") checkMutation(request, siteURL);
       const db = await getDatabase();
       if (["/api/sitemap", "/api/robots"].includes(path) && method === "GET") {
-        const origin = siteURL
-          ? new URL(siteURL).origin
-          : `${process.env.VERCEL || process.env.NODE_ENV === "production" ? "https" : "http"}://${request.headers.host}`;
+        const origin = publicOrigin(siteURL, request.headers.host);
         if (path === "/api/robots") {
           response.setHeader("Content-Type", "text/plain; charset=utf-8");
           response.statusCode = 200;
@@ -167,7 +172,7 @@ export function createHandler({
           );
         }
         const { rows } = await db.query(
-          "SELECT slug FROM articles WHERE status='published'",
+          "SELECT slug FROM articles WHERE status='published' ORDER BY date DESC,slug",
         );
         const escape = (value) =>
           value
@@ -178,7 +183,7 @@ export function createHandler({
         const locations = [
           origin + "/",
           ...rows.map(
-            (row) => origin + "/story/" + encodeURIComponent(row.slug),
+            (row) => storyURL(origin, row.slug),
           ),
         ];
         response.setHeader("Content-Type", "application/xml; charset=utf-8");
@@ -581,6 +586,13 @@ export function createHandler({
       }
       throw httpError(404, "Страница не найдена.");
     } catch (error) {
+      if (publicStory) {
+        logError("Public story request failed:", error.message);
+        response.statusCode = 503;
+        response.setHeader("Content-Type", "text/html; charset=utf-8");
+        response.setHeader("Retry-After", "60");
+        return response.end(request.method === "HEAD" ? undefined : renderStoryError(503));
+      }
       if (error.code === "23505")
         return send(409, {
           error: "Логин, адрес статьи или номер части уже занят.",

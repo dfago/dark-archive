@@ -116,6 +116,8 @@ function App() {
     }
   }
   useEffect(() => {
+    // Keep the server-rendered metadata until the current catalog is loaded.
+    if (loading) return;
     const story = path.startsWith("/story/")
       ? catalog.articles.find((a) => a.slug === path.slice(7))
       : null;
@@ -131,7 +133,14 @@ function App() {
         story?.excerpt ||
           "Мистические рассказы Артёма: советские экспедиции, славянский фольклор и места, которых нет на картах.",
       );
-  }, [path, catalog]);
+    const canonical = document.querySelector('link[rel="canonical"]');
+    if (story && online) {
+      const link = canonical || document.createElement("link");
+      link.rel = "canonical";
+      link.href = new URL("/story/" + encodeURIComponent(story.slug), canonical?.href || window.location.origin).href;
+      if (!canonical) document.head.append(link);
+    } else if (canonical) canonical.remove();
+  }, [path, catalog, loading, online]);
   function updateArticle(id, patch) {
     setCatalog((previous) => ({
       ...previous,

@@ -18,6 +18,10 @@
       "destination": "/api?__archivePath=robots"
     },
     {
+      "source": "/story/:slug",
+      "destination": "/api?__archivePath=public-story/:slug"
+    },
+    {
       "source": "/api/:path*",
       "destination": "/api?__archivePath=:path*"
     },
@@ -28,8 +32,22 @@
   ],
   "headers": [
     {
+      "source": "/assets/(archive-app.js|archive.css)",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "public,max-age=0,must-revalidate"
+        }
+      ]
+    },
+    {
       "source": "/setup",
-      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+      "headers": [
+        {
+          "key": "X-Robots-Tag",
+          "value": "noindex, nofollow"
+        }
+      ]
     },
     {
       "source": "/(.*)",

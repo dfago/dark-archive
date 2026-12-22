@@ -15,6 +15,11 @@ const mime = {
 };
 const server = createServer(async (request, response) => {
   if (request.url.startsWith("/api/")) return handler(request, response);
+  const story = new URL(request.url, "http://localhost").pathname.match(/^\/story\/([^/]+)\/?$/);
+  if (story && ["GET", "HEAD"].includes(request.method)) {
+    request.url = "/api/public-story/" + story[1];
+    return handler(request, response);
+  }
   if (request.url === "/sitemap.xml" || request.url === "/robots.txt") {
     request.url =
       request.url === "/sitemap.xml" ? "/api/sitemap" : "/api/robots";
